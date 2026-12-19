@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="oculus-bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#27272A" />
+      <stop offset="100%" stop-color="#09090B" />
+    </linearGradient>
+    <linearGradient id="oculus-iris" x1="22" y1="22" x2="42" y2="42" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#0284C7" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#oculus-bg)" stroke="#3F3F46" stroke-width="1.5" />
+  <!-- Geometric Oculus aperture / lens silhouette -->
+  <path
+    d="M11.5 32C16.2 22.8 23.4 18 32 18C40.6 18 47.8 22.8 52.5 32C47.8 41.2 40.6 46 32 46C23.4 46 16.2 41.2 11.5 32Z"
+    stroke="#FAFAFA"
+    stroke-width="3.2"
+    stroke-linejoin="round"
+  />
+  <!-- Precision outer ring -->
+  <circle cx="32" cy="32" r="9.2" stroke="url(#oculus-iris)" stroke-width="3" />
+  <!-- Focal pupil dot -->
+  <circle cx="32" cy="32" r="3.4" fill="#FAFAFA" />
+</svg>

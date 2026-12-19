@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import type { SessionSummary } from "../types";
 import type { ThemeMode } from "../hooks/useTheme";
+import { OculusLogo } from "./OculusLogo";
 
 interface AppShellProps {
   sessions: SessionSummary[];
@@ -60,9 +61,10 @@ export function AppShell({
           <Link
             to="/"
             title="Oculus Workspace"
-            className="mb-3 flex h-8 w-8 items-center justify-center rounded-lg border border-[#E4E4E7] bg-white text-[13px] font-semibold text-zinc-900 shadow-card transition hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+            aria-label="Oculus Home"
+            className="mb-3 flex h-8 w-8 items-center justify-center rounded-lg shadow-card transition hover:scale-[1.03] hover:opacity-95"
           >
-            O
+            <OculusLogo className="h-8 w-8" />
           </Link>
 
           <button
