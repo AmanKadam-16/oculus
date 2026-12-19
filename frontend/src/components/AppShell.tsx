@@ -59,10 +59,10 @@ export function AppShell({
         <aside className="flex w-[56px] shrink-0 flex-col items-center border-r border-[#EBEBED] bg-[#FAFAFA] py-2.5 dark:border-[#26262A] dark:bg-[#0E0E10]">
           <Link
             to="/"
-            title="SignalLoop Workspace"
+            title="Oculus Workspace"
             className="mb-3 flex h-8 w-8 items-center justify-center rounded-lg border border-[#E4E4E7] bg-white text-[13px] font-semibold text-zinc-900 shadow-card transition hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
           >
-            S
+            O
           </Link>
 
           <button

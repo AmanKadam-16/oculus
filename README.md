@@ -1,4 +1,4 @@
-# SignalLoop — Agent-Assisted Coding Interview Platform
+# Oculus — Agent-Assisted Coding Interview Platform
 
 Evidence-linked live interview cockpit and post-session rubric scorecard powered by **FastAPI**, **LangGraph**, **Gemini 4 Neon & Carbon**, **React + TypeScript + Tailwind**, and a zero-dependency local **`interview-bridge` CLI**.
 

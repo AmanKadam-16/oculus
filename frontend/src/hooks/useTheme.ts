@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 export type ThemeMode = "light" | "dark" | "system";
 
-const STORAGE_KEY = "signalloop-theme";
+const STORAGE_KEY = "oculus-theme";
 
 function applyTheme(mode: ThemeMode) {
   const prefersDark =

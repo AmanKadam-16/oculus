@@ -43,7 +43,7 @@ async def lifespan(_app: FastAPI):
     db.init_db(settings.db_path)
     seed_demo_session(settings.db_path)
     logger.info(
-        "Started Agent-Assisted Coding Interview Platform neon=%s carbon=%s db=%s",
+        "Started Oculus — Agent-Assisted Coding Interview Platform neon=%s carbon=%s db=%s",
         settings.neon_model,
         settings.carbon_model,
         settings.db_path,
@@ -52,7 +52,7 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(
-    title="Agent-Assisted Coding Interview Platform",
+    title="Oculus — Agent-Assisted Coding Interview Platform",
     version="1.0.0",
     lifespan=lifespan,
 )
