@@ -90,8 +90,16 @@ export function Candidate({ themeMode, onThemeChange }: CandidateProps) {
   const repoWebUrl = repoUrl.replace(/\.git$/, "");
   const repoDir = getRepoDir(repoUrl);
   const launcher = platform === "windows" ? "interview.cmd" : "./interview.sh";
-  const cliCommand = `git clone ${repoUrl} && cd ${repoDir} && ${launcher} ${sessionId} agy`;
-  const watchCommand = `${launcher} ${sessionId} --watch`;
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const isLocalDefault =
+    !origin ||
+    origin === "http://127.0.0.1:8080" ||
+    origin === "http://localhost:8080" ||
+    origin === "http://localhost:5173" ||
+    origin === "http://127.0.0.1:5173";
+  const serverFlag = isLocalDefault ? "" : ` --server ${origin}`;
+  const cliCommand = `git clone ${repoUrl} && cd ${repoDir} && ${launcher} ${sessionId}${serverFlag} agy`;
+  const watchCommand = `${launcher} ${sessionId}${serverFlag} --watch`;
   const connected = Boolean(detail && detail.checkpoints.length > 0);
 
   return (
