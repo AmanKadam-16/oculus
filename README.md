@@ -45,7 +45,10 @@ npm run build    # Production bundle served directly by FastAPI on :8080
 python bridge/interview_bridge.py <session_id> --replay --server http://127.0.0.1:8080
 ```
 
-## Cloud Run Deployment (Future)
-```bash
-gcloud run deploy interview-platform --source . --region asia-south1 --allow-unauthenticated --set-env-vars GEMINI_API_KEY=your_key
-```
+## Live Google Cloud Deployment (`asia-south1`)
+- **Public URL:** https://oculus-438703342194.asia-south1.run.app
+- **Architecture & Cost Decisions:** See [DECISIONS.md](DECISIONS.md)
+- **Bootstrap Infra:** `./infra/setup.sh` (enables APIs, dedicated `oculus-runner` & `oculus-builder` least-privilege service accounts, Artifact Registry, Secret Manager, and 50 INR budget alert)
+- **CI/CD Deploy:** `gcloud builds submit --config=cloudbuild.yaml --service-account=projects/<YOUR_PROJECT_ID>/serviceAccounts/oculus-builder@<YOUR_PROJECT_ID>.iam.gserviceaccount.com --region=asia-south1 --project=<YOUR_PROJECT_ID> .`
+- **Live 15-Case Gemini 4 Eval Suite:** `.venv\Scripts\python.exe -m evals.run_evals`
+- **Teardown:** `./infra/teardown.sh`

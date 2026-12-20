@@ -1,0 +1,49 @@
+# Cloud Build CI/CD pipeline: build container -> Artifact Registry -> Cloud Run (asia-south1)
+substitutions:
+  _REGION: asia-south1
+  _AR_REPO: oculus
+  _SERVICE_NAME: oculus
+
+steps:
+  - id: build-image
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE_NAME}:${SHORT_SHA}
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE_NAME}:latest
+      - .
+
+  - id: push-image
+    name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - --all-tags
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE_NAME}
+
+  - id: deploy-cloud-run
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - ${_SERVICE_NAME}
+      - --image=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE_NAME}:latest
+      - --region=${_REGION}
+      - --platform=managed
+      - --service-account=oculus-runner@${PROJECT_ID}.iam.gserviceaccount.com
+      - --allow-unauthenticated
+      - --min-instances=0
+      - --max-instances=2
+      - --memory=512Mi
+      - --cpu=1
+      - --cpu-throttling
+      - --set-env-vars=NEON_MODEL=gemini-4-neon,CARBON_MODEL=gemini-4-carbon,LOG_LEVEL=INFO
+      - --set-secrets=GEMINI_API_KEY=oculus-gemini-api-key:latest,DATABASE_URL=oculus-database-url:latest,DATABASE_URL_UNPOOLED=oculus-database-url-unpooled:latest
+
+images:
+  - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE_NAME}:latest
+
+options:
+  logging: CLOUD_LOGGING_ONLY
