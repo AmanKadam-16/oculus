@@ -2,7 +2,7 @@
 """Standalone zero-dependency CLI bridge capturing agent sessions + git diff.
 
 Modes:
-  1. CLI Agent Mode (default): python bridge/interview_bridge.py <session_id> gemini
+  1. CLI Agent Mode (default): python bridge/interview_bridge.py <session_id> agy
   2. GUI IDE Watch Mode:       python bridge/interview_bridge.py <session_id> --watch
   3. Demo Replay Mode:         python bridge/interview_bridge.py <session_id> --replay
 """
@@ -407,7 +407,7 @@ def main(argv: list[str] | None = None) -> int:
         cmd = cmd[1:]
     if not cmd:
         print(
-            "Error: Provide a CLI agent command (e.g. gemini), or pass --watch / --replay.",
+            "Error: Provide a CLI agent command (e.g. agy), or pass --watch / --replay.",
             file=sys.stderr,
         )
         return 2

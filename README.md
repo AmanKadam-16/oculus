@@ -36,7 +36,7 @@ npm run build    # Production bundle served directly by FastAPI on :8080
 ### 4. Candidate Bridge CLI
 ```bash
 # CLI Agent Mode (POSIX PTY / Windows subprocess)
-./bridge/interview.sh <session_id> gemini
+./bridge/interview.sh <session_id> agy
 
 # GUI IDE Mode (polls git diff every 3s)
 ./bridge/interview.sh <session_id> --watch

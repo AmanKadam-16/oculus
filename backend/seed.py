@@ -25,7 +25,7 @@ DEMO_TASK_DESCRIPTION = (
     "enforce positive priority 1–5) to `POST /tasks` in the starter FastAPI repo "
     "and write pytest coverage for valid and invalid payloads."
 )
-DEMO_REPO_URL = "https://github.com/example/fastapi-validation-starter.git"
+DEMO_REPO_URL = "https://github.com/AmanKadam-16/oculus-task-fastapi-validation.git"
 
 DEMO_CHECKPOINTS: list[dict[str, str]] = [
     {

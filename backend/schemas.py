@@ -91,7 +91,7 @@ class SessionCreateRequest(BaseModel):
     task_title: str = Field(..., min_length=1, max_length=200)
     task_description: str = Field(..., min_length=1, max_length=8000)
     repo_url: str = Field(
-        default="https://github.com/example/fastapi-validation-starter.git",
+        default="https://github.com/AmanKadam-16/oculus-task-fastapi-validation.git",
         min_length=1,
         max_length=500,
     )

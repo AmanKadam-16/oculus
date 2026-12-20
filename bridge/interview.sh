@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ $# -lt 1 ]]; then
-  echo "Usage: ./interview.sh <session_id> [gemini|claude|codex|bash|--watch|--replay]" >&2
+  echo "Usage: ./interview.sh <session_id> [agy|claude|codex|bash|--watch|--replay]" >&2
   exit 2
 fi
 

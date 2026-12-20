@@ -56,47 +56,47 @@ export interface ProblemPreset {
 export const PROBLEM_PRESETS: ProblemPreset[] = [
   {
     id: "fastapi-validation",
-    tag: "Backend • Python",
+    tag: "Python • FastAPI",
     title: "FastAPI Input Validation & Endpoint Test",
     shortDesc:
-      "Add Pydantic validation to POST /tasks and pytest edge-case coverage",
+      "Add strict Pydantic validation to POST /tasks and pytest edge-case coverage",
     duration: "30 min • Default Demo",
-    repoUrl: "https://github.com/example/fastapi-validation-starter.git",
+    repoUrl: "https://github.com/AmanKadam-16/oculus-task-fastapi-validation.git",
     description:
-      "Add Pydantic request validation (reject empty or whitespace-only titles, enforce positive priority 1–5) to `POST /tasks` in the starter FastAPI repo and write pytest coverage for valid and invalid payloads.",
+      "Add strict Pydantic request validation to `POST /tasks` in `app.py`: reject empty or whitespace-only titles, enforce strict integer priority 1–5 (reject booleans and numeric strings), validate optional trimmed `tags`, reject unexpected extra fields, and expand `test_app.py` with pytest edge-case coverage.",
   },
   {
     id: "token-bucket",
-    tag: "Systems • Python",
+    tag: "Python • Async Systems",
     title: "Async Token-Bucket Rate Limiter",
     shortDesc:
-      "Implement per-client burst limiting middleware with deterministic clock tests",
+      "Harden per-client burst limiting with injected clock, locks & Retry-After",
     duration: "45 min • Intermediate",
-    repoUrl: "https://github.com/example/rate-limiter-starter.git",
+    repoUrl: "https://github.com/AmanKadam-16/oculus-task-rate-limiter.git",
     description:
-      "Implement an in-memory async token-bucket rate limiter dependency for FastAPI supporting configurable refill rate and burst capacity. Return HTTP 429 with `Retry-After` headers and write deterministic pytest unit tests using an injected clock.",
+      "Harden `TokenBucketRateLimiter` in `limiter.py` for FastAPI: replace `time.time()` with an injectable monotonic clock, guard concurrent bursts with async locking, return HTTP 429 with positive integer `Retry-After` headers, bound per-client memory growth, and write deterministic pytest tests without sleeps.",
   },
   {
     id: "react-debounced-search",
-    tag: "Frontend • TypeScript",
+    tag: "React • TypeScript",
     title: "React Debounced Search Hook",
     shortDesc:
       "Cancel stale requests with AbortController and cover race conditions",
     duration: "35 min • Frontend",
-    repoUrl: "https://github.com/example/react-search-starter.git",
+    repoUrl: "https://github.com/AmanKadam-16/oculus-task-react-search.git",
     description:
-      "Build a `useDebouncedSearch` TypeScript hook with a 250ms debounce window, `AbortController` cancellation for stale requests, loading/error states, and tests proving out-of-order responses never overwrite newer results.",
+      "Upgrade `useDebouncedSearch` in `src/hooks/useDebouncedSearch.ts` with a 250ms debounce window, `AbortController` cancellation on query change/unmount, out-of-order response protection, clean empty-query resets, and Vitest tests proving stale responses never overwrite newer results.",
   },
   {
     id: "sql-pagination",
-    tag: "API • Data",
+    tag: "Node.js • TypeScript • SQLite",
     title: "Cursor-Based Pagination Endpoint",
     shortDesc:
       "Replace offset pagination with stable keyset cursors on SQLite",
     duration: "40 min • Backend",
-    repoUrl: "https://github.com/example/cursor-pagination-starter.git",
+    repoUrl: "https://github.com/AmanKadam-16/oculus-task-cursor-pagination.git",
     description:
-      "Refactor `GET /events` from offset pagination to opaque cursor-based keyset pagination over SQLite. Ensure deterministic ordering on duplicate timestamps and write tests for empty pages, exact boundaries, and malformed cursors.",
+      "Refactor `GET /events` in `src/app.ts` from `OFFSET` pagination to opaque Base64URL keyset cursor pagination over SQLite. Guarantee deterministic `(created_at DESC, id DESC)` ordering across duplicate timestamps, stability under concurrent inserts, exact page boundaries, HTTP 400 on malformed cursors, and full Vitest coverage.",
   },
 ];
 

@@ -47,6 +47,11 @@ export function Candidate({ themeMode, onThemeChange }: CandidateProps) {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [detail, setDetail] = useState<SessionDetailResponse | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [platform, setPlatform] = useState<"posix" | "windows">(() =>
+    typeof navigator !== "undefined" && /windows/i.test(navigator.userAgent)
+      ? "windows"
+      : "posix",
+  );
   const [, setTick] = useState(0);
 
   const fetchStatus = useCallback(async () => {
@@ -81,10 +86,12 @@ export function Candidate({ themeMode, onThemeChange }: CandidateProps) {
 
   const repoUrl =
     detail?.session.repo_url ??
-    "https://github.com/example/fastapi-validation-starter.git";
+    "https://github.com/AmanKadam-16/oculus-task-fastapi-validation.git";
+  const repoWebUrl = repoUrl.replace(/\.git$/, "");
   const repoDir = getRepoDir(repoUrl);
-  const cliCommand = `git clone ${repoUrl} && cd ${repoDir} && ./interview.sh ${sessionId} gemini`;
-  const watchCommand = `./interview.sh ${sessionId} --watch`;
+  const launcher = platform === "windows" ? "interview.cmd" : "./interview.sh";
+  const cliCommand = `git clone ${repoUrl} && cd ${repoDir} && ${launcher} ${sessionId} agy`;
+  const watchCommand = `${launcher} ${sessionId} --watch`;
   const connected = Boolean(detail && detail.checkpoints.length > 0);
 
   return (
@@ -134,11 +141,37 @@ export function Candidate({ themeMode, onThemeChange }: CandidateProps) {
 
           <hr className="my-8 border-[#EBEBED] dark:border-[#26262A]" />
 
-          <h2 className="text-[17px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
-            Start in one command
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-[17px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+              Start in one command
+            </h2>
+            <div className="inline-flex rounded-lg border border-[#E4E4E7] bg-zinc-50 p-0.5 dark:border-zinc-700 dark:bg-zinc-900">
+              <button
+                type="button"
+                onClick={() => setPlatform("posix")}
+                className={`rounded-md px-2.5 py-1 text-[11.5px] font-medium transition ${
+                  platform === "posix"
+                    ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-800 dark:text-zinc-100"
+                    : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400"
+                }`}
+              >
+                macOS / Linux
+              </button>
+              <button
+                type="button"
+                onClick={() => setPlatform("windows")}
+                className={`rounded-md px-2.5 py-1 text-[11.5px] font-medium transition ${
+                  platform === "windows"
+                    ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-800 dark:text-zinc-100"
+                    : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400"
+                }`}
+              >
+                Windows
+              </button>
+            </div>
+          </div>
           <p className="mt-2 text-[13.5px] leading-relaxed text-zinc-600 dark:text-zinc-400">
-            No transcript uploads needed. Run the lightweight{" "}
+            Run the bundled{" "}
             <code className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[12px] text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200">
               interview-bridge
             </code>{" "}
@@ -147,7 +180,7 @@ export function Candidate({ themeMode, onThemeChange }: CandidateProps) {
 
           <div className="mt-5 space-y-4">
             <CommandBlock
-              label="CLI Agent Mode (Gemini, Claude, Codex, Bash)"
+              label="CLI Agent Mode (Antigravity agy, Claude, Codex, Bash)"
               command={cliCommand}
               copied={copiedKey === "cli"}
               onCopy={() => void copyCommand("cli", cliCommand)}
@@ -224,9 +257,16 @@ export function Candidate({ themeMode, onThemeChange }: CandidateProps) {
 
             <div className="border-t border-[#EBEBED] pt-4 dark:border-[#26262A]">
               <dt className="text-zinc-500 dark:text-zinc-400">Starter Repo</dt>
-              <dd className="mt-1.5 flex items-center gap-1.5 break-all font-mono text-[11px] text-sky-700 dark:text-sky-400">
-                <ExternalLink className="h-3 w-3 shrink-0" />
-                <span>{repoUrl}</span>
+              <dd className="mt-1.5">
+                <a
+                  href={repoWebUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-start gap-1.5 break-all font-mono text-[11px] text-sky-700 hover:underline dark:text-sky-400"
+                >
+                  <ExternalLink className="mt-0.5 h-3 w-3 shrink-0" />
+                  <span>{repoWebUrl}</span>
+                </a>
               </dd>
             </div>
           </dl>
