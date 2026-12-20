@@ -40,15 +40,18 @@ FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 async def lifespan(_app: FastAPI):
     settings = get_settings()
     configure_logging(settings.log_level)
-    db.init_db(settings.db_path)
-    seed_demo_session(settings.db_path)
+    db.init_db(settings.effective_ddl_target)
+    seed_demo_session(settings.effective_db_target)
     logger.info(
         "Started Oculus — Agent-Assisted Coding Interview Platform neon=%s carbon=%s db=%s",
         settings.neon_model,
         settings.carbon_model,
-        settings.db_path,
+        db.mask_db_target(settings.effective_db_target),
     )
-    yield
+    try:
+        yield
+    finally:
+        db.close_pools()
 
 
 app = FastAPI(
@@ -75,19 +78,20 @@ def health_check() -> dict[str, object]:
         "neon_model": cfg.neon_model,
         "carbon_model": cfg.carbon_model,
         "gemini_configured": bool(cfg.gemini_api_key),
+        "db_backend": "postgres" if db.is_postgres(cfg.effective_db_target) else "sqlite",
     }
 
 
 @app.get("/api/sessions", response_model=list[SessionSummary])
 def list_sessions_endpoint() -> list[SessionSummary]:
-    return db.list_sessions(get_settings().db_path)
+    return db.list_sessions(get_settings().effective_db_target)
 
 
 @app.post("/api/sessions", response_model=SessionMetadata, status_code=201)
 def create_session_endpoint(payload: SessionCreateRequest) -> SessionMetadata:
     session_id = f"sess-{uuid.uuid4().hex[:8]}"
     created = db.create_session(
-        get_settings().db_path,
+        get_settings().effective_db_target,
         session_id=session_id,
         task_title=payload.task_title,
         task_description=payload.task_description,
@@ -100,7 +104,7 @@ def create_session_endpoint(payload: SessionCreateRequest) -> SessionMetadata:
 
 @app.get("/api/sessions/{session_id}", response_model=SessionDetailResponse)
 def get_session_endpoint(session_id: str) -> SessionDetailResponse:
-    db_path = get_settings().db_path
+    db_path = get_settings().effective_db_target
     session = db.get_session(db_path, session_id)
     if session is None:
         raise HTTPException(status_code=404, detail=f"Session '{session_id}' not found")
@@ -127,7 +131,7 @@ def ingest_checkpoint_endpoint(
     session_id: str,
     payload: CheckpointCreateRequest,
 ) -> CheckpointResponse:
-    db_path = get_settings().db_path
+    db_path = get_settings().effective_db_target
     session = db.get_session(db_path, session_id)
     if session is None:
         raise HTTPException(status_code=404, detail=f"Session '{session_id}' not found")
@@ -150,7 +154,7 @@ def update_question_endpoint(
     payload: QuestionUpdateRequest,
 ) -> QuestionRecord:
     updated = db.update_question(
-        get_settings().db_path,
+        get_settings().effective_db_target,
         question_id,
         status=payload.status,
         note=payload.note,
@@ -162,7 +166,7 @@ def update_question_endpoint(
 
 @app.post("/api/sessions/{session_id}/end", response_model=ScorecardResponse)
 def end_session_endpoint(session_id: str) -> ScorecardResponse:
-    db_path = get_settings().db_path
+    db_path = get_settings().effective_db_target
     session = db.get_session(db_path, session_id)
     if session is None:
         raise HTTPException(status_code=404, detail=f"Session '{session_id}' not found")
@@ -173,7 +177,7 @@ def end_session_endpoint(session_id: str) -> ScorecardResponse:
 
 @app.get("/api/sessions/{session_id}/scorecard", response_model=ScorecardResponse)
 def get_scorecard_endpoint(session_id: str) -> ScorecardResponse:
-    db_path = get_settings().db_path
+    db_path = get_settings().effective_db_target
     if db.get_session(db_path, session_id) is None:
         raise HTTPException(status_code=404, detail=f"Session '{session_id}' not found")
     scorecard = db.get_scorecard(db_path, session_id)
@@ -187,7 +191,7 @@ def update_scorecard_endpoint(
     session_id: str,
     payload: ScorecardUpdateRequest,
 ) -> ScorecardResponse:
-    db_path = get_settings().db_path
+    db_path = get_settings().effective_db_target
     if db.get_session(db_path, session_id) is None:
         raise HTTPException(status_code=404, detail=f"Session '{session_id}' not found")
     valid_event_ids = db.get_valid_event_ids(db_path, session_id)

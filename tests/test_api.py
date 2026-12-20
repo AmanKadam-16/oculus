@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from backend import llm
-from backend.config import get_settings
+from backend import db, llm
+from backend.config import Settings, get_settings
 from backend.main import app
 from backend.schemas import (
     DEFAULT_RUBRIC,
@@ -25,6 +25,8 @@ from backend.seed import DEMO_SESSION_ID
 def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     db_file = tmp_path / "test_interview.db"
     monkeypatch.setenv("DB_PATH", str(db_file))
+    monkeypatch.setenv("DATABASE_URL", "")
+    monkeypatch.setenv("DATABASE_URL_UNPOOLED", "")
     monkeypatch.setenv("GEMINI_API_KEY", "")
     get_settings.cache_clear()
 
@@ -322,3 +324,30 @@ def test_end_session_scorecard_retry_and_human_override_persistence(client: Test
     assert get_res.status_code == 200
     assert get_res.json()["decision"] == "hire"
     assert get_res.json()["final"]["scores"][0]["score"] == 4
+
+
+def test_postgres_target_detection_and_credential_masking(client: TestClient) -> None:
+    health = client.get("/api/health")
+    assert health.status_code == 200
+    assert health.json()["db_backend"] == "sqlite"
+
+    pooled = "postgresql://neondb_owner:supersecret123@ep-demo-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require"
+    unpooled = "postgres://neondb_owner:supersecret123@ep-demo.ap-southeast-1.aws.neon.tech/neondb?sslmode=require"
+
+    assert db.is_postgres(pooled) is True
+    assert db.is_postgres(unpooled) is True
+    assert db.is_postgres("interview_platform.db") is False
+
+    masked = db.mask_db_target(pooled)
+    assert "supersecret123" not in masked
+    assert "ep-demo-pooler.ap-southeast-1.aws.neon.tech/neondb" in masked
+
+    cfg = Settings(
+        _env_file=None,
+        database_url=pooled,
+        database_url_unpooled=unpooled,
+        db_path="local.db",
+    )
+    assert cfg.effective_db_target == pooled
+    assert cfg.effective_ddl_target == unpooled
+

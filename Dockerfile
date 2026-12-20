@@ -22,6 +22,9 @@ COPY backend/ ./backend/
 COPY bridge/ ./bridge/
 COPY --from=frontend-builder /app/frontend/dist ./frontend/dist
 
+RUN useradd --create-home --shell /bin/bash appuser && chown -R appuser:appuser /app
+USER appuser
+
 EXPOSE 8080
 
 CMD ["sh", "-c", "uvicorn backend.main:app --host 0.0.0.0 --port ${PORT:-8080}"]

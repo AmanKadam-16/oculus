@@ -1,14 +1,17 @@
-"""SQLite database initialization and CRUD helpers."""
+"""Database initialization and CRUD helpers supporting Neon Postgres and SQLite fallback."""
 
 from __future__ import annotations
 
 import json
 import logging
 import sqlite3
-from collections.abc import Iterator
+import threading
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 from backend.schemas import (
     CheckpointRecord,
@@ -29,15 +32,205 @@ from backend.schemas import (
 
 logger = logging.getLogger(__name__)
 
+_PG_POOLS: dict[str, Any] = {}
+_PG_POOL_LOCK = threading.Lock()
+
+SCHEMA_STATEMENTS: tuple[str, ...] = (
+    """
+    CREATE TABLE IF NOT EXISTS sessions (
+        id TEXT PRIMARY KEY,
+        task_title TEXT NOT NULL,
+        task_description TEXT NOT NULL,
+        repo_url TEXT NOT NULL,
+        rubric_json TEXT NOT NULL,
+        status TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS checkpoints (
+        id TEXT PRIMARY KEY,
+        session_id TEXT NOT NULL,
+        raw_transcript TEXT NOT NULL,
+        raw_diff TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS events (
+        id TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        checkpoint_id TEXT NOT NULL,
+        seq INTEGER NOT NULL,
+        type TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        PRIMARY KEY (session_id, id),
+        FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE,
+        FOREIGN KEY (checkpoint_id) REFERENCES checkpoints(id) ON DELETE CASCADE
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS facts (
+        checkpoint_id TEXT PRIMARY KEY,
+        session_id TEXT NOT NULL,
+        tests_run INTEGER NOT NULL,
+        tests_passed INTEGER NOT NULL,
+        lines_changed INTEGER NOT NULL,
+        files_touched INTEGER NOT NULL,
+        accepted_without_test INTEGER NOT NULL,
+        FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE,
+        FOREIGN KEY (checkpoint_id) REFERENCES checkpoints(id) ON DELETE CASCADE
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS questions (
+        id TEXT PRIMARY KEY,
+        session_id TEXT NOT NULL,
+        checkpoint_id TEXT NOT NULL,
+        text TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        event_ids_json TEXT NOT NULL,
+        dimension TEXT NOT NULL,
+        priority TEXT NOT NULL,
+        status TEXT NOT NULL,
+        note TEXT NOT NULL DEFAULT '',
+        FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE,
+        FOREIGN KEY (checkpoint_id) REFERENCES checkpoints(id) ON DELETE CASCADE
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS scorecards (
+        session_id TEXT PRIMARY KEY,
+        draft_json TEXT,
+        final_json TEXT,
+        decision TEXT,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_checkpoints_session ON checkpoints(session_id, created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_events_session_seq ON events(session_id, seq)",
+    "CREATE INDEX IF NOT EXISTS idx_questions_session ON questions(session_id)",
+)
+
 
 def utc_now_iso() -> str:
     """Return an ISO-8601 UTC timestamp string."""
     return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
 
+def is_postgres(target: str) -> bool:
+    """Return True when the configured database target is a Postgres connection URL."""
+    lowered = target.strip().lower()
+    return lowered.startswith("postgres://") or lowered.startswith("postgresql://")
+
+
+def mask_db_target(target: str) -> str:
+    """Redact credentials when logging a database URL."""
+    if not is_postgres(target):
+        return target
+    parts = urlsplit(target.strip())
+    host = parts.hostname or "postgres"
+    port = f":{parts.port}" if parts.port else ""
+    netloc = f"***@{host}{port}"
+    return urlunsplit((parts.scheme, netloc, parts.path, "", ""))
+
+
+def _normalize_pg_dsn(dsn: str) -> str:
+    cleaned = dsn.strip()
+    if cleaned.startswith("postgres://"):
+        cleaned = "postgresql://" + cleaned[len("postgres://") :]
+    return cleaned
+
+
+def _get_pg_pool(dsn: str) -> Any:
+    normalized = _normalize_pg_dsn(dsn)
+    with _PG_POOL_LOCK:
+        pool = _PG_POOLS.get(normalized)
+        if pool is not None:
+            return pool
+
+        from psycopg.rows import dict_row
+        from psycopg_pool import ConnectionPool
+
+        # prepare_threshold=None ensures compatibility with Neon PgBouncer (-pooler)
+        # min_size=0 lets Neon scale to zero when Oculus is idle.
+        pool = ConnectionPool(
+            conninfo=normalized,
+            min_size=0,
+            max_size=5,
+            max_idle=120,
+            timeout=20,
+            check=ConnectionPool.check_connection,
+            kwargs={
+                "row_factory": dict_row,
+                "prepare_threshold": None,
+            },
+            open=True,
+        )
+        _PG_POOLS[normalized] = pool
+        return pool
+
+
+def close_pools() -> None:
+    """Close all open Postgres connection pools cleanly on app shutdown."""
+    with _PG_POOL_LOCK:
+        pools = list(_PG_POOLS.values())
+        _PG_POOLS.clear()
+    for pool in pools:
+        try:
+            pool.close()
+        except Exception as exc:
+            logger.warning("Error closing Postgres pool: %s", exc)
+
+
+class _DBSession:
+    """Uniform query facade over either sqlite3 or psycopg connections."""
+
+    def __init__(self, conn: Any, *, postgres: bool) -> None:
+        self._conn = conn
+        self._postgres = postgres
+
+    def _sql(self, sql: str) -> str:
+        return sql.replace("?", "%s") if self._postgres else sql
+
+    def execute(self, sql: str, params: Sequence[Any] = ()) -> Any:
+        q = self._sql(sql)
+        if self._postgres:
+            return self._conn.execute(q, params)
+        return self._conn.execute(q, params)
+
+    def executemany(self, sql: str, seq_of_params: Sequence[Sequence[Any]]) -> None:
+        q = self._sql(sql)
+        if self._postgres:
+            with self._conn.cursor() as cur:
+                cur.executemany(q, seq_of_params)
+        else:
+            self._conn.executemany(q, seq_of_params)
+
+    def fetchone(self, sql: str, params: Sequence[Any] = ()) -> Any:
+        return self.execute(sql, params).fetchone()
+
+    def fetchall(self, sql: str, params: Sequence[Any] = ()) -> list[Any]:
+        return list(self.execute(sql, params).fetchall())
+
+
 @contextmanager
-def get_connection(db_path: str) -> Iterator[sqlite3.Connection]:
-    """Open a configured SQLite connection with foreign keys and WAL mode."""
+def get_connection(db_path: str) -> Iterator[_DBSession]:
+    """Open a configured Neon Postgres or SQLite connection with transaction handling."""
+    if is_postgres(db_path):
+        pool = _get_pg_pool(db_path)
+        with pool.connection() as conn:
+            try:
+                yield _DBSession(conn, postgres=True)
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+        return
+
     path = Path(db_path)
     if path.parent and str(path.parent) not in ("", "."):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -46,7 +239,7 @@ def get_connection(db_path: str) -> Iterator[sqlite3.Connection]:
     conn.execute("PRAGMA foreign_keys = ON;")
     conn.execute("PRAGMA journal_mode = WAL;")
     try:
-        yield conn
+        yield _DBSession(conn, postgres=False)
         conn.commit()
     except Exception:
         conn.rollback()
@@ -56,84 +249,12 @@ def get_connection(db_path: str) -> Iterator[sqlite3.Connection]:
 
 
 def init_db(db_path: str) -> None:
-    """Initialize all 6 SQLite tables required by the interview platform."""
-    with get_connection(db_path) as conn:
-        conn.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS sessions (
-                id TEXT PRIMARY KEY,
-                task_title TEXT NOT NULL,
-                task_description TEXT NOT NULL,
-                repo_url TEXT NOT NULL,
-                rubric_json TEXT NOT NULL,
-                status TEXT NOT NULL,
-                created_at TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS checkpoints (
-                id TEXT PRIMARY KEY,
-                session_id TEXT NOT NULL,
-                raw_transcript TEXT NOT NULL,
-                raw_diff TEXT NOT NULL,
-                created_at TEXT NOT NULL,
-                FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
-            );
-
-            CREATE TABLE IF NOT EXISTS events (
-                id TEXT NOT NULL,
-                session_id TEXT NOT NULL,
-                checkpoint_id TEXT NOT NULL,
-                seq INTEGER NOT NULL,
-                type TEXT NOT NULL,
-                summary TEXT NOT NULL,
-                payload_json TEXT NOT NULL,
-                PRIMARY KEY (session_id, id),
-                FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE,
-                FOREIGN KEY (checkpoint_id) REFERENCES checkpoints(id) ON DELETE CASCADE
-            );
-
-            CREATE TABLE IF NOT EXISTS facts (
-                checkpoint_id TEXT PRIMARY KEY,
-                session_id TEXT NOT NULL,
-                tests_run INTEGER NOT NULL,
-                tests_passed INTEGER NOT NULL,
-                lines_changed INTEGER NOT NULL,
-                files_touched INTEGER NOT NULL,
-                accepted_without_test INTEGER NOT NULL,
-                FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE,
-                FOREIGN KEY (checkpoint_id) REFERENCES checkpoints(id) ON DELETE CASCADE
-            );
-
-            CREATE TABLE IF NOT EXISTS questions (
-                id TEXT PRIMARY KEY,
-                session_id TEXT NOT NULL,
-                checkpoint_id TEXT NOT NULL,
-                text TEXT NOT NULL,
-                reason TEXT NOT NULL,
-                event_ids_json TEXT NOT NULL,
-                dimension TEXT NOT NULL,
-                priority TEXT NOT NULL,
-                status TEXT NOT NULL,
-                note TEXT NOT NULL DEFAULT '',
-                FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE,
-                FOREIGN KEY (checkpoint_id) REFERENCES checkpoints(id) ON DELETE CASCADE
-            );
-
-            CREATE TABLE IF NOT EXISTS scorecards (
-                session_id TEXT PRIMARY KEY,
-                draft_json TEXT,
-                final_json TEXT,
-                decision TEXT,
-                updated_at TEXT NOT NULL,
-                FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
-            );
-
-            CREATE INDEX IF NOT EXISTS idx_checkpoints_session ON checkpoints(session_id, created_at);
-            CREATE INDEX IF NOT EXISTS idx_events_session_seq ON events(session_id, seq);
-            CREATE INDEX IF NOT EXISTS idx_questions_session ON questions(session_id);
-            """
-        )
-    logger.info("Initialized SQLite database at %s", db_path)
+    """Initialize all 6 tables and indexes in Neon Postgres or SQLite."""
+    with get_connection(db_path) as db_conn:
+        for stmt in SCHEMA_STATEMENTS:
+            db_conn.execute(stmt)
+    backend_name = "Neon Postgres" if is_postgres(db_path) else "SQLite"
+    logger.info("Initialized %s database at %s", backend_name, mask_db_target(db_path))
 
 
 # ---------------------------------------------------------------------------
@@ -175,7 +296,7 @@ def create_session(
 
 def get_session(db_path: str, session_id: str) -> SessionMetadata | None:
     with get_connection(db_path) as conn:
-        row = conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
+        row = conn.fetchone("SELECT * FROM sessions WHERE id = ?", (session_id,))
     if not row:
         return None
     rubric = [RubricDimension.model_validate(item) for item in json.loads(row["rubric_json"])]
@@ -192,7 +313,7 @@ def get_session(db_path: str, session_id: str) -> SessionMetadata | None:
 
 def list_sessions(db_path: str) -> list[SessionSummary]:
     with get_connection(db_path) as conn:
-        rows = conn.execute(
+        rows = conn.fetchall(
             """
             SELECT
                 s.id,
@@ -207,7 +328,7 @@ def list_sessions(db_path: str) -> list[SessionSummary]:
             FROM sessions s
             ORDER BY s.created_at DESC
             """
-        ).fetchall()
+        )
     return [
         SessionSummary(
             id=row["id"],
@@ -239,10 +360,10 @@ def update_session_status(db_path: str, session_id: str, status: SessionStatus) 
 
 def get_next_event_seq(db_path: str, session_id: str) -> int:
     with get_connection(db_path) as conn:
-        row = conn.execute(
+        row = conn.fetchone(
             "SELECT COALESCE(MAX(seq), 0) AS max_seq FROM events WHERE session_id = ?",
             (session_id,),
-        ).fetchone()
+        )
     return int(row["max_seq"]) if row else 0
 
 
@@ -299,10 +420,10 @@ def insert_events(db_path: str, events: list[EventRecord]) -> None:
 
 def list_checkpoints(db_path: str, session_id: str) -> list[CheckpointRecord]:
     with get_connection(db_path) as conn:
-        rows = conn.execute(
+        rows = conn.fetchall(
             "SELECT * FROM checkpoints WHERE session_id = ? ORDER BY created_at ASC, id ASC",
             (session_id,),
-        ).fetchall()
+        )
     return [
         CheckpointRecord(
             id=row["id"],
@@ -317,10 +438,10 @@ def list_checkpoints(db_path: str, session_id: str) -> list[CheckpointRecord]:
 
 def list_events(db_path: str, session_id: str) -> list[EventRecord]:
     with get_connection(db_path) as conn:
-        rows = conn.execute(
+        rows = conn.fetchall(
             "SELECT * FROM events WHERE session_id = ? ORDER BY seq ASC",
             (session_id,),
-        ).fetchall()
+        )
     return [
         EventRecord(
             id=row["id"],
@@ -337,10 +458,10 @@ def list_events(db_path: str, session_id: str) -> list[EventRecord]:
 
 def get_valid_event_ids(db_path: str, session_id: str) -> set[str]:
     with get_connection(db_path) as conn:
-        rows = conn.execute(
+        rows = conn.fetchall(
             "SELECT id FROM events WHERE session_id = ?",
             (session_id,),
-        ).fetchall()
+        )
     return {row["id"] for row in rows}
 
 
@@ -348,10 +469,16 @@ def insert_facts(db_path: str, facts: FactsRecord) -> None:
     with get_connection(db_path) as conn:
         conn.execute(
             """
-            INSERT OR REPLACE INTO facts (
+            INSERT INTO facts (
                 checkpoint_id, session_id, tests_run, tests_passed,
                 lines_changed, files_touched, accepted_without_test
             ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(checkpoint_id) DO UPDATE SET
+                tests_run = excluded.tests_run,
+                tests_passed = excluded.tests_passed,
+                lines_changed = excluded.lines_changed,
+                files_touched = excluded.files_touched,
+                accepted_without_test = excluded.accepted_without_test
             """,
             (
                 facts.checkpoint_id,
@@ -367,7 +494,7 @@ def insert_facts(db_path: str, facts: FactsRecord) -> None:
 
 def list_facts(db_path: str, session_id: str) -> list[FactsRecord]:
     with get_connection(db_path) as conn:
-        rows = conn.execute(
+        rows = conn.fetchall(
             """
             SELECT f.* FROM facts f
             JOIN checkpoints c ON c.id = f.checkpoint_id
@@ -375,7 +502,7 @@ def list_facts(db_path: str, session_id: str) -> list[FactsRecord]:
             ORDER BY c.created_at ASC, f.checkpoint_id ASC
             """,
             (session_id,),
-        ).fetchall()
+        )
     return [
         FactsRecord(
             checkpoint_id=row["checkpoint_id"],
@@ -426,15 +553,15 @@ def insert_questions(db_path: str, questions: list[QuestionRecord]) -> None:
 
 def list_questions(db_path: str, session_id: str) -> list[QuestionRecord]:
     with get_connection(db_path) as conn:
-        rows = conn.execute(
+        rows = conn.fetchall(
             """
             SELECT q.* FROM questions q
             JOIN checkpoints c ON c.id = q.checkpoint_id
             WHERE q.session_id = ?
-            ORDER BY c.created_at DESC, q.rowid ASC
+            ORDER BY c.created_at DESC, q.id ASC
             """,
             (session_id,),
-        ).fetchall()
+        )
     return [
         QuestionRecord(
             id=row["id"],
@@ -454,7 +581,7 @@ def list_questions(db_path: str, session_id: str) -> list[QuestionRecord]:
 
 def get_question(db_path: str, question_id: str) -> QuestionRecord | None:
     with get_connection(db_path) as conn:
-        row = conn.execute("SELECT * FROM questions WHERE id = ?", (question_id,)).fetchone()
+        row = conn.fetchone("SELECT * FROM questions WHERE id = ?", (question_id,))
     if not row:
         return None
     return QuestionRecord(
@@ -561,7 +688,7 @@ def upsert_scorecard_final(
 
 def get_scorecard(db_path: str, session_id: str) -> ScorecardResponse | None:
     with get_connection(db_path) as conn:
-        row = conn.execute("SELECT * FROM scorecards WHERE session_id = ?", (session_id,)).fetchone()
+        row = conn.fetchone("SELECT * FROM scorecards WHERE session_id = ?", (session_id,))
     if not row:
         return None
     draft = ScorecardDraft.model_validate_json(row["draft_json"]) if row["draft_json"] else None

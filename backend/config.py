@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     gemini_api_key: str = Field(default="")
     neon_model: str = Field(default="gemini-4-neon")
     carbon_model: str = Field(default="gemini-4-carbon")
+    database_url: str = Field(default="")
+    database_url_unpooled: str = Field(default="")
     db_path: str = Field(default="interview_platform.db")
     log_level: str = Field(default="INFO")
     cors_origins: list[str] = Field(
@@ -27,6 +29,24 @@ class Settings(BaseSettings):
             "http://localhost:8080",
         ]
     )
+
+    @property
+    def effective_db_target(self) -> str:
+        """Return Neon Postgres DATABASE_URL if configured, else local SQLite DB_PATH."""
+        return (
+            self.database_url.strip()
+            or self.database_url_unpooled.strip()
+            or self.db_path
+        )
+
+    @property
+    def effective_ddl_target(self) -> str:
+        """Prefer unpooled Postgres URL for schema initialization when both are provided."""
+        return (
+            self.database_url_unpooled.strip()
+            or self.database_url.strip()
+            or self.db_path
+        )
 
 
 @lru_cache(maxsize=1)
