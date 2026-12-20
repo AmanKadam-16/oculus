@@ -136,7 +136,7 @@ export function Home({ themeMode, onThemeChange }: HomeProps) {
             <div className="pt-4 lg:pt-10">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-100/90 px-3 py-1 text-[12px] font-medium text-sky-700 dark:bg-sky-950/70 dark:text-sky-300">
                 <Sparkles className="h-3.5 w-3.5" />
-                Agent-Assisted Interviews
+                Oculus · Agent-Assisted Interviews
               </span>
 
               <h1 className="mt-4 text-[34px] font-bold leading-[1.14] tracking-[-0.025em] text-zinc-900 sm:text-[42px] dark:text-zinc-50">
@@ -144,7 +144,7 @@ export function Home({ themeMode, onThemeChange }: HomeProps) {
               </h1>
 
               <p className="mt-4 max-w-md text-[15px] leading-relaxed text-zinc-500 dark:text-zinc-400">
-                Zero manual transcript uploads. Stream CLI or IDE checkpoints, compute hard facts in Python, surface evidence-linked follow-ups with Gemini 4 Neon, and draft rubric scorecards with Gemini 4 Carbon.
+                Oculus streams live CLI and IDE checkpoints, computes deterministic hard facts in Python, surfaces evidence-linked follow-ups with Gemini 4 Neon, and drafts rubric scorecards with Gemini 4 Carbon.
               </p>
 
               <div className="mt-7 flex flex-wrap items-center gap-3">

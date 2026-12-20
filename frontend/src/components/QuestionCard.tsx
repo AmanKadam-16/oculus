@@ -1,4 +1,4 @@
-import { Check, RotateCcw, Send, XCircle } from "lucide-react";
+import { Check, CheckCircle2, RotateCcw, Send, XCircle } from "lucide-react";
 import type { Priority, QuestionRecord, QuestionStatus } from "../types";
 
 interface QuestionCardProps {
@@ -37,20 +37,28 @@ export function QuestionCard({
         question.status === "dismissed"
           ? "border-[#EBEBED] bg-zinc-50/70 opacity-75 dark:border-[#26262A] dark:bg-[#18181C]"
           : question.status === "asked"
-            ? "border-emerald-200/80 bg-emerald-50/20 dark:border-emerald-900/50 dark:bg-emerald-950/15"
+            ? "border-emerald-200/80 bg-emerald-50/25 dark:border-emerald-900/50 dark:bg-emerald-950/15"
             : "border-[#EBEBED] bg-white dark:border-[#26262A] dark:bg-[#1B1B20]"
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span
-            className={`rounded-full bg-zinc-100 px-2 py-0.5 text-[10.5px] font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300`}
-          >
+          <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[10.5px] font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
             {dimensionLabel}
           </span>
           <span className={`text-[10.5px] font-semibold ${prio.color}`}>
             {prio.label}
           </span>
+          {question.status === "asked" ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100/90 px-2 py-0.5 text-[10.5px] font-medium text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300">
+              <CheckCircle2 className="h-3 w-3" />
+              Asked
+            </span>
+          ) : question.status === "dismissed" ? (
+            <span className="rounded-full bg-zinc-200/80 px-2 py-0.5 text-[10.5px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">
+              Dismissed
+            </span>
+          ) : null}
         </div>
 
         <div className="flex items-center gap-1">
@@ -59,10 +67,10 @@ export function QuestionCard({
               type="button"
               disabled={saving}
               onClick={() => onUpdateStatus(question.id, "asked")}
-              className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-medium text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-950"
+              className="inline-flex items-center gap-1 rounded-md border border-[#E4E4E7] bg-white px-2 py-1 text-[11px] font-medium text-zinc-700 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-emerald-800 dark:hover:bg-emerald-950/50 dark:hover:text-emerald-300"
             >
               <Check className="h-3 w-3" />
-              Asked
+              Mark asked
             </button>
           ) : (
             <button
@@ -100,7 +108,7 @@ export function QuestionCard({
         </div>
       </div>
 
-      <p className="mt-2.5 text-[13px] font-medium leading-snug text-zinc-900 dark:text-zinc-100">
+      <p className="mt-2.5 text-[13.5px] font-normal leading-relaxed text-zinc-900 dark:text-zinc-100">
         {question.text}
       </p>
 

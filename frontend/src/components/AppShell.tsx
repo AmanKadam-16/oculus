@@ -11,7 +11,6 @@ import {
   PanelLeftOpen,
   Plus,
   Radio,
-  Sparkles,
   Sun,
 } from "lucide-react";
 import type { SessionSummary } from "../types";
@@ -205,11 +204,18 @@ export function AppShell({
                     const target = isCandidate
                       ? `/candidate/${s.id}`
                       : `/interviewer/${s.id}`;
+                    const createdDate = new Date(s.created_at);
+                    const timeMeta = Number.isNaN(createdDate.getTime())
+                      ? ""
+                      : createdDate.toLocaleTimeString([], {
+                          hour: "numeric",
+                          minute: "2-digit",
+                        });
                     return (
                       <Link
                         key={s.id}
                         to={target}
-                        className={`group flex flex-col gap-0.5 rounded-md px-2 py-2 text-left transition ${
+                        className={`group flex flex-col gap-1 rounded-md px-2 py-2 text-left transition ${
                           selected
                             ? "bg-[#EFEFF1] text-zinc-900 dark:bg-zinc-800/80 dark:text-zinc-100"
                             : "text-zinc-600 hover:bg-zinc-100/90 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/40 dark:hover:text-zinc-100"
@@ -223,61 +229,32 @@ export function AppShell({
                                 : "bg-zinc-400 dark:bg-zinc-500"
                             }`}
                           />
-                          <span className="truncate text-[13px] font-medium leading-tight">
+                          <span className="truncate text-[12.5px] font-medium leading-tight">
                             {s.task_title}
                           </span>
                         </div>
-                        <div className="flex items-center justify-between pl-3.5 text-[11px] text-zinc-400 dark:text-zinc-500">
-                          <span className="font-mono">{s.id}</span>
-                          <span>
+                        <div className="flex items-center justify-between gap-2 pl-3.5 text-[10.5px] text-zinc-400 dark:text-zinc-500">
+                          <span className="truncate font-mono">{s.id}</span>
+                          <span className="shrink-0">{timeMeta}</span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 pl-3.5 text-[10.5px]">
+                          <span className="text-zinc-400 dark:text-zinc-500">
                             {s.checkpoint_count} ckpt{s.checkpoint_count === 1 ? "" : "s"}
                           </span>
+                          {s.open_question_count > 0 ? (
+                            <span className="rounded bg-sky-50 px-1.5 py-0.2 font-mono text-[10px] font-medium text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">
+                              {s.open_question_count} open
+                            </span>
+                          ) : s.has_scorecard ? (
+                            <span className="rounded bg-zinc-100 px-1.5 py-0.2 font-mono text-[10px] text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
+                              scored
+                            </span>
+                          ) : null}
                         </div>
                       </Link>
                     );
                   })
                 )}
-              </div>
-
-              <div className="mt-5 border-t border-[#EBEBED] pt-4 dark:border-[#26262A]">
-                <p className="mb-1.5 px-2 text-[11px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-                  Views
-                </p>
-                <div className="space-y-0.5">
-                  <Link
-                    to="/"
-                    className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] transition ${
-                      isHome
-                        ? "bg-[#EFEFF1] font-medium text-zinc-900 dark:bg-zinc-800/80 dark:text-zinc-100"
-                        : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/40 dark:hover:text-zinc-100"
-                    }`}
-                  >
-                    <Sparkles className="h-3.5 w-3.5" />
-                    <span>Presets & Creator</span>
-                  </Link>
-                  <Link
-                    to={`/interviewer/${resolvedSessionId}`}
-                    className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] transition ${
-                      isInterviewer
-                        ? "bg-[#EFEFF1] font-medium text-zinc-900 dark:bg-zinc-800/80 dark:text-zinc-100"
-                        : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/40 dark:hover:text-zinc-100"
-                    }`}
-                  >
-                    <Radio className="h-3.5 w-3.5" />
-                    <span>Interviewer Cockpit</span>
-                  </Link>
-                  <Link
-                    to={`/candidate/${resolvedSessionId}`}
-                    className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] transition ${
-                      isCandidate
-                        ? "bg-[#EFEFF1] font-medium text-zinc-900 dark:bg-zinc-800/80 dark:text-zinc-100"
-                        : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/40 dark:hover:text-zinc-100"
-                    }`}
-                  >
-                    <Code2 className="h-3.5 w-3.5" />
-                    <span>Candidate Link</span>
-                  </Link>
-                </div>
               </div>
             </div>
           </aside>
@@ -286,7 +263,7 @@ export function AppShell({
         {/* Main workspace column */}
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-white dark:bg-[#141416]">
           <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[#EBEBED] bg-white px-4 dark:border-[#26262A] dark:bg-[#141416]">
-            <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex w-full min-w-0 items-center gap-2.5">
               {!sidebarOpen ? (
                 <button
                   type="button"

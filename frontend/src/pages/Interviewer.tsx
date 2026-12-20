@@ -8,6 +8,7 @@ import {
   Play,
   Radio,
   RefreshCw,
+  X,
 } from "lucide-react";
 import {
   endSession,
@@ -48,11 +49,11 @@ export function Interviewer({ themeMode, onThemeChange }: InterviewerProps) {
   const [detail, setDetail] = useState<SessionDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [copiedLink, setCopiedLink] = useState(false);
-  const [simIndex, setSimIndex] = useState(0);
   const [simulating, setSimulating] = useState(false);
   const [endingSession, setEndingSession] = useState(false);
   const [savingScorecard, setSavingScorecard] = useState(false);
   const [questionFilter, setQuestionFilter] = useState<QuestionStatus | "all">("all");
+  const [selectedCheckpointId, setSelectedCheckpointId] = useState<string | null>(null);
   const [highlightedEventId, setHighlightedEventId] = useState<string | null>(null);
 
   // Separate local draft state so auto-polling never clobbers what the interviewer is typing
@@ -116,6 +117,7 @@ export function Interviewer({ themeMode, onThemeChange }: InterviewerProps) {
   useEffect(() => {
     setLoading(true);
     setDraftNotes({});
+    setSelectedCheckpointId(null);
     setHighlightedEventId(null);
     void fetchAll(false);
 
@@ -128,6 +130,14 @@ export function Interviewer({ themeMode, onThemeChange }: InterviewerProps) {
   const handleSelectEvent = (eventId: string) => {
     if (activeTab !== "live") {
       setSearchParams({});
+    }
+    const target = detail?.events.find((e) => e.id === eventId);
+    if (
+      target &&
+      selectedCheckpointId &&
+      target.checkpoint_id !== selectedCheckpointId
+    ) {
+      setSelectedCheckpointId(null);
     }
     setHighlightedEventId(eventId);
   };
@@ -147,11 +157,11 @@ export function Interviewer({ themeMode, onThemeChange }: InterviewerProps) {
   const handleSimulateCheckpoint = async () => {
     if (!detail || detail.session.status === "ended") return;
     setSimulating(true);
-    const payload =
-      SAMPLE_SIMULATED_CHECKPOINTS[simIndex % SAMPLE_SIMULATED_CHECKPOINTS.length];
+    const nextIdx =
+      detail.checkpoints.length % SAMPLE_SIMULATED_CHECKPOINTS.length;
+    const payload = SAMPLE_SIMULATED_CHECKPOINTS[nextIdx];
     try {
       const res = await postCheckpoint(sessionId, payload);
-      setSimIndex((prev) => prev + 1);
       if (res.llm_error) {
         pushToast({
           variant: "warning",
@@ -289,9 +299,23 @@ export function Interviewer({ themeMode, onThemeChange }: InterviewerProps) {
     (detail?.session.rubric ?? []).map((d) => [d.key, d.name]),
   );
 
-  const visibleQuestions = (detail?.questions ?? []).filter((q) =>
+  const ckptIndexMap = new Map(
+    (detail?.checkpoints ?? []).map((c, idx) => [c.id, idx + 1]),
+  );
+  const selectedCkptNumber = selectedCheckpointId
+    ? ckptIndexMap.get(selectedCheckpointId)
+    : undefined;
+
+  const checkpointScopedQuestions = (detail?.questions ?? []).filter((q) =>
+    selectedCheckpointId ? q.checkpoint_id === selectedCheckpointId : true,
+  );
+
+  const visibleQuestions = checkpointScopedQuestions.filter((q) =>
     questionFilter === "all" ? true : q.status === questionFilter,
   );
+
+  const nextSampleNumber =
+    ((detail?.checkpoints.length ?? 0) % SAMPLE_SIMULATED_CHECKPOINTS.length) + 1;
 
   return (
     <AppShell
@@ -371,10 +395,10 @@ export function Interviewer({ themeMode, onThemeChange }: InterviewerProps) {
                   disabled={simulating}
                   onClick={handleSimulateCheckpoint}
                   className="hidden items-center gap-1 rounded-md border border-[#E4E4E7] bg-white px-2.5 py-1.5 text-[11.5px] font-medium text-zinc-700 transition hover:bg-zinc-50 disabled:opacity-50 lg:inline-flex dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
-                  title="Send a sample checkpoint locally"
+                  title={`Send sample checkpoint #${nextSampleNumber} locally`}
                 >
                   <Play className="h-3 w-3" />
-                  {simulating ? "Sending..." : "Simulate Ckpt"}
+                  {simulating ? "Sending..." : `Simulate #${nextSampleNumber}`}
                 </button>
                 <button
                   type="button"
@@ -428,71 +452,97 @@ export function Interviewer({ themeMode, onThemeChange }: InterviewerProps) {
           />
         </div>
       ) : (
-        <div className="grid h-full min-h-[560px] min-w-0 gap-4 p-4 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.82fr)_minmax(0,1.1fr)]">
-          <Timeline
+        <div className="flex h-full min-h-[560px] flex-col gap-3.5 p-4">
+          <FactsPanel
+            aggregate={detail.aggregate_facts}
+            checkpoints={detail.facts}
+            checkpointRecords={detail.checkpoints}
             events={detail.events}
-            highlightedEventId={highlightedEventId}
-            onClearHighlight={() => setHighlightedEventId(null)}
+            selectedCheckpointId={selectedCheckpointId}
+            onSelectCheckpoint={setSelectedCheckpointId}
+            onSelectEvent={handleSelectEvent}
           />
 
-          <FactsPanel aggregate={detail.aggregate_facts} checkpoints={detail.facts} />
+          <div className="grid min-h-0 flex-1 min-w-0 gap-4 lg:grid-cols-2">
+            <Timeline
+              events={detail.events}
+              checkpoints={detail.checkpoints}
+              selectedCheckpointId={selectedCheckpointId}
+              onClearCheckpointFilter={() => setSelectedCheckpointId(null)}
+              highlightedEventId={highlightedEventId}
+              onClearHighlight={() => setHighlightedEventId(null)}
+            />
 
-          {/* Suggested Follow-Up Questions Column */}
-          <section className="flex min-h-0 min-w-0 flex-col rounded-xl border border-[#EBEBED] bg-white dark:border-[#26262A] dark:bg-[#16161A]">
-            <div className="border-b border-[#EBEBED] px-4 py-3 dark:border-[#26262A]">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100">
-                  Suggested Follow-Ups
-                </h2>
-                <span className="rounded-full bg-sky-50 px-2 py-0.5 font-mono text-[11px] font-medium text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">
-                  {detail.questions.filter((q) => q.status === "open").length} open
-                </span>
-              </div>
-              <div className="mt-2.5 flex gap-1">
-                {(["all", "open", "asked", "dismissed"] as const).map((st) => {
-                  const active = questionFilter === st;
-                  return (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => setQuestionFilter(st)}
-                      className={`rounded-md px-2 py-1 text-[11px] font-medium capitalize transition ${
-                        active
-                          ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                          : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200/80 dark:bg-zinc-800/70 dark:text-zinc-400"
-                      }`}
-                    >
-                      {st}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
-              {visibleQuestions.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-[#E4E4E7] p-6 text-center text-[12px] text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
-                  No follow-up questions in this view yet.
+            {/* Suggested Follow-Up Questions Column */}
+            <section className="flex min-h-0 min-w-0 flex-col rounded-xl border border-[#EBEBED] bg-white dark:border-[#26262A] dark:bg-[#16161A]">
+              <div className="border-b border-[#EBEBED] px-4 py-3 dark:border-[#26262A]">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100">
+                      Suggested Follow-Ups
+                    </h2>
+                    {selectedCheckpointId ? (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCheckpointId(null)}
+                        className="inline-flex items-center gap-1 rounded-full bg-zinc-900 px-2 py-0.5 font-mono text-[10.5px] font-medium text-white transition hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+                        title="Clear checkpoint filter"
+                      >
+                        <span>Ckpt #{selectedCkptNumber ?? "?"}</span>
+                        <X className="h-2.5 w-2.5" />
+                      </button>
+                    ) : null}
+                  </div>
+                  <span className="rounded-full bg-sky-50 px-2 py-0.5 font-mono text-[11px] font-medium text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">
+                    {checkpointScopedQuestions.filter((q) => q.status === "open").length} open
+                  </span>
                 </div>
-              ) : (
-                visibleQuestions.map((q) => (
-                  <QuestionCard
-                    key={q.id}
-                    question={q}
-                    dimensionLabel={dimNameMap.get(q.dimension) ?? q.dimension}
-                    draftNote={draftNotes[q.id] ?? q.note}
-                    saving={Boolean(savingQuestions[q.id])}
-                    onDraftNoteChange={(id, val) =>
-                      setDraftNotes((prev) => ({ ...prev, [id]: val }))
-                    }
-                    onUpdateStatus={handleUpdateQuestionStatus}
-                    onSaveNote={handleSaveNote}
-                    onSelectEvent={handleSelectEvent}
-                  />
-                ))
-              )}
-            </div>
-          </section>
+                <div className="mt-2.5 flex gap-1">
+                  {(["all", "open", "asked", "dismissed"] as const).map((st) => {
+                    const active = questionFilter === st;
+                    return (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setQuestionFilter(st)}
+                        className={`rounded-md px-2 py-1 text-[11px] font-medium capitalize transition ${
+                          active
+                            ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                            : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200/80 dark:bg-zinc-800/70 dark:text-zinc-400"
+                        }`}
+                      >
+                        {st}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
+                {visibleQuestions.length === 0 ? (
+                  <div className="rounded-lg border border-dashed border-[#E4E4E7] p-6 text-center text-[12px] text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+                    No follow-up questions in this view yet.
+                  </div>
+                ) : (
+                  visibleQuestions.map((q) => (
+                    <QuestionCard
+                      key={q.id}
+                      question={q}
+                      dimensionLabel={dimNameMap.get(q.dimension) ?? q.dimension}
+                      draftNote={draftNotes[q.id] ?? q.note}
+                      saving={Boolean(savingQuestions[q.id])}
+                      onDraftNoteChange={(id, val) =>
+                        setDraftNotes((prev) => ({ ...prev, [id]: val }))
+                      }
+                      onUpdateStatus={handleUpdateQuestionStatus}
+                      onSaveNote={handleSaveNote}
+                      onSelectEvent={handleSelectEvent}
+                    />
+                  ))
+                )}
+              </div>
+            </section>
+          </div>
         </div>
       )}
 
